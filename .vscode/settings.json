@@ -1,0 +1,11 @@
+{
+  "files.associations": { "package.json": "jsonc" },
+  "json.validate.enable": false,
+  "editor.formatOnSave": true,
+  "editor.defaultFormatter": "esbenp.prettier-vscode",
+
+  // Ztišení CSS lintu pro @tailwind pravidla
+  "css.lint.unknownAtRules": "ignore",
+  "scss.lint.unknownAtRules": "ignore",
+  "less.lint.unknownAtRules": "ignore"
+}

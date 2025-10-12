@@ -1,0 +1,141 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+//
+// ===== ENUMY =====
+//
+enum GlobalRole {
+  SUPEROWNER
+  USER
+}
+
+enum GroupRole {
+  OWNER
+  ADMIN
+  MODERATOR
+  MEMBER
+}
+
+enum MessageType {
+  USER
+  SYSTEM
+}
+
+//
+// ===== MODELY =====
+//
+
+model User {
+  id           String      @id @default(cuid())
+  email        String      @unique
+  passwordHash String
+  globalRole   GlobalRole  @default(USER)
+  displayName  String?
+  username     String?     @unique   // handle @username (volitelné, ale užitečné)
+  bio          String?                // krátký popis
+  avatarUrl    String?                // URL profilovky
+  createdAt    DateTime    @default(now())
+
+  messages     Message[]
+  memberships  Membership[]
+  ttlSetFor    Group[]     @relation("TtlSetter")
+  MessageSeen  MessageSeen[]
+  reactions    MessageReaction[]
+}
+
+model Group {
+  id         String    @id @default(cuid())
+  name       String
+  isChannel  Boolean   @default(true)
+  ttlSeconds Int?
+  ttlSetById String?
+  ttlSetAt   DateTime?
+  createdAt  DateTime  @default(now())
+
+  // relace
+  memberships Membership[]
+  messages    Message[]
+
+  ttlSetBy User? @relation("TtlSetter", fields: [ttlSetById], references: [id])
+}
+
+model Message {
+  id        String      @id @default(cuid())
+  groupId   String
+  authorId  String
+  type      MessageType @default(USER)
+  content   String
+  createdAt DateTime    @default(now())
+  expiresAt DateTime?
+
+  // media
+  mediaUrl  String?
+  mediaType String?
+  mediaSize Int?
+
+  // odpovědi (thread)
+  parentId String?
+  parent   Message?  @relation("ReplyThread", fields: [parentId], references: [id])
+  replies  Message[] @relation("ReplyThread")
+
+  // soft delete
+  deletedAt   DateTime?
+  deletedById String?
+
+  // relace
+  group     Group             @relation(fields: [groupId], references: [id])
+  author    User              @relation(fields: [authorId], references: [id])
+  seen      MessageSeen[]
+  reactions MessageReaction[]
+}
+
+model MessageSeen {
+  id        String   @id @default(cuid())
+  messageId String
+  userId    String
+  seenAt    DateTime @default(now())
+
+  message Message @relation(fields: [messageId], references: [id])
+  user    User    @relation(fields: [userId], references: [id])
+
+  @@unique([messageId, userId])
+}
+
+model MessageReaction {
+  id        String   @id @default(cuid())
+  messageId String
+  userId    String
+  emoji     String
+  createdAt DateTime @default(now())
+
+  message Message @relation(fields: [messageId], references: [id])
+  user    User    @relation(fields: [userId], references: [id])
+
+  @@unique([messageId, userId, emoji])
+}
+
+model Membership {
+  id      String    @id @default(cuid())
+  userId  String
+  groupId String
+  role    GroupRole @default(MEMBER)
+
+  user  User  @relation(fields: [userId], references: [id])
+  group Group @relation(fields: [groupId], references: [id])
+
+  @@unique([userId, groupId])
+}
+
+model Product {
+  id         String   @id @default(cuid())
+  title      String
+  priceCents Int
+  stock      Int      @default(0)
+  createdAt  DateTime @default(now())
+}

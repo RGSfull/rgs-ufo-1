@@ -1,0 +1,13 @@
+# Copilot leash
+/.github/
+/.devcontainer/
+/vscode/
+/dart_tool/
+/workflows/
+/deploy/
+/cert.pem
+/e2e.yml
+/node_modules/
+/dist/
+/out/
+/backups/
