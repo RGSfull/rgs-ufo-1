@@ -32,21 +32,21 @@ enum MessageType {
 //
 
 model User {
-  id           String      @id @default(cuid())
-  email        String      @unique
+  id           String     @id @default(cuid())
+  email        String     @unique
   passwordHash String
-  globalRole   GlobalRole  @default(USER)
+  globalRole   GlobalRole @default(USER)
   displayName  String?
-  username     String?     @unique   // handle @username (volitelné, ale užitečné)
-  bio          String?                // krátký popis
-  avatarUrl    String?                // URL profilovky
-  createdAt    DateTime    @default(now())
+  username     String?    @unique // handle @username (volitelné, ale užitečné)
+  bio          String? // krátký popis
+  avatarUrl    String? // URL profilovky
+  createdAt    DateTime   @default(now())
 
-  messages     Message[]
-  memberships  Membership[]
-  ttlSetFor    Group[]     @relation("TtlSetter")
-  MessageSeen  MessageSeen[]
-  reactions    MessageReaction[]
+  messages    Message[]
+  memberships Membership[]
+  ttlSetFor   Group[]           @relation("TtlSetter")
+  MessageSeen MessageSeen[]
+  reactions   MessageReaction[]
 }
 
 model Group {
