@@ -1,63 +1,45 @@
+import NextAuth from "next-auth";
 import Credentials from "next-auth/providers/credentials";
-import { getServerSession } from "next-auth";
-import type { Session } from "next-auth";
+import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { verifyPassword } from "@/lib/hash";
 
+const CredentialsSchema = z.object({
+  email: z.string().email(),
+  password: z.string().min(6),
+});
+
 export const authOptions = {
-  session: { strategy: "jwt" as const },
   providers: [
     Credentials({
       name: "Credentials",
       credentials: {
         email: { label: "Email", type: "email" },
-        password: { label: "Heslo", type: "password" }
+        password: { label: "Password", type: "password" },
       },
-      async authorize(creds) {
-        const email = String(creds?.email ?? "");
-        const password = String(creds?.password ?? "");
-        if (!email || !password) return null;
+      authorize: async (credentials) => {
+        const parsed = CredentialsSchema.safeParse(credentials);
+        if (!parsed.success) return null;
 
-        const user = await prisma.user.findUnique({ where: { email } });
-        if (!user) return null;
+        const { email, password } = parsed.data;
+        const user = await prisma.user.findUnique({
+          where: { email },
+          select: { id: true, email: true, name: true, passwordHash: true },
+        });
+        if (!user || !user.passwordHash) return null;
 
-    // DB: passwordHash (argon2)
-    const ok = await verifyPassword(password, user.passwordHash);
+        const ok = await verifyPassword(user.passwordHash, password);
         if (!ok) return null;
 
-        return {
-          id: user.id,
-          email: user.email,
-          name: user.displayName ?? user.username ?? user.email,
-          globalRole: user.globalRole
-        };
-      }
-    })
+        // minimal user object
+        return { id: user.id, email: user.email, name: user.name ?? user.email };
+      },
+    }),
   ],
-  callbacks: {
-    async jwt({ token, user }: any) {
-      if (user) {
-        token.sub = user.id;
-        token.email = user.email;
-        token.name = user.name;
-        token.globalRole = user.globalRole ?? "USER";
-      }
-      return token;
-    },
-    async session({ session, token }: any) {
-      if (session?.user) {
-        session.user.id = String(token.sub ?? "");
-        session.user.email = token.email ?? session.user.email ?? null;
-        session.user.name = token.name ?? session.user.name ?? null;
-        session.user.globalRole = token.globalRole ?? session.user.globalRole;
-      }
-      return session;
-    }
-  },
+  session: { strategy: "jwt" as const },
   pages: { signIn: "/login" },
-  secret: process.env.NEXTAUTH_SECRET
-} as const;
+  secret: process.env.NEXTAUTH_SECRET,
+};
 
-export function auth(): Promise<Session | null> {
-  return getServerSession(authOptions as any);
-}
+const handler = NextAuth(authOptions);
+export { handler as GET, handler as POST };
