@@ -51,7 +51,7 @@ model User {
   passwordHash String
   globalRole   GlobalRole @default(USER)
   displayName  String?
-  username     String?    @unique // handle @username (volitelné, ale užitečné)
+  name     String?    @unique // handle @username (volitelné, ale užitečné)
   bio          String? // krátký popis
   avatarUrl    String? // URL profilovky
   phoneE164    String?    @unique
