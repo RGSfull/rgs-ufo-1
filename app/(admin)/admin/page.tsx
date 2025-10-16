@@ -1,10 +1,14 @@
-import { auth } from '@/lib/auth'
+import { ApiError, requireSuperowner } from '@/lib/guard'
 import { prisma } from '@/lib/db'
 import { redirect } from 'next/navigation'
 
 export default async function AdminPage() {
-  const s = await auth()
-  if (!s?.user || (s as any).user.globalRole !== 'SUPEROWNER') redirect('/home')
+  try {
+    await requireSuperowner()
+  } catch (error) {
+    if (error instanceof ApiError) redirect('/home')
+    throw error
+  }
 
   const groups = await prisma.group.findMany({
     select: { id:true, name:true, isChannel:true, createdAt:true },

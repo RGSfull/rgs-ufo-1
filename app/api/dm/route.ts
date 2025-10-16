@@ -1,18 +1,22 @@
 import { prisma } from '@/lib/db'
-import { json, requireSession, ApiError } from '@/lib/guard'
+import { json, requireSessionJson, ApiError } from '@/lib/guard'
 
 export async function POST(req: Request) {
   try {
     // 1) nejdřív tělo requestu
-    const body = (await req.json().catch(() => ({}))) as { userId?: string; email?: string }
-    const rawId = body.userId?.trim()
-    const rawEmail = body.email?.trim()
+    const rawBody = await req.json().catch(() => null)
+    const { userId, email } = (rawBody && typeof rawBody === 'object' ? rawBody : {}) as {
+      userId?: string
+      email?: string
+    }
+    const rawId = userId?.trim()
+    const rawEmail = email?.trim()
 
     if (!rawId && !rawEmail) throw new ApiError(400, 'Missing userId or email')
 
     // 2) session (musí být přihlášen)
-    const s = await requireSession()
-    const me = (s as any)?.user?.id as string | undefined
+  const { user } = await requireSessionJson()
+  const me = user.id
     if (!me) throw new ApiError(401, 'Unauthorized')
 
     // 3) spočítej youId (dle id nebo e-mailu)

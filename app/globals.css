@@ -1,22 +1,113 @@
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+@import "tailwindcss";
 
-/* RGS root tokens */
 :root {
-  --background: #000;
-  --foreground: #fff;
-  --rgsgold: #b76e79;
+  color-scheme: dark;
+  --rg-bg: #0d0b0c;
+  --rg-glass: #141215;
+  --rg-stroke: #3b2b30;
+  --rg-gold: #e7b7a9;
+  --rg-rose: #d0777b;
 }
-
-/* Basic reset and global styles */
-* { box-sizing: border-box; }
 
 html, body {
   height: 100%;
-  margin: 0;
-  background: var(--background);
-  color: var(--foreground);
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
+  background: radial-gradient(60% 60% at 70% 10%, rgba(231,183,169,0.05), transparent 60%) var(--rg-bg);
+  color: rgb(235 235 235);
+}
+
+/* Mobilní typografie & viewport správa */
+:root { --safe-bottom: env(safe-area-inset-bottom); }
+* { -webkit-tap-highlight-color: transparent; }
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+
+/* Kontejner chatu – plná výška i na mobilu (adresní řádek se nehádá) */
+.chat-screen {
+  min-height: 100dvh;                /* moderní mobilní výška */
+  display: flex; flex-direction: column;
+  overscroll-behavior: contain;       /* žádné tahání obsahu */
+}
+
+/* Scroll zóna zpráv */
+.chat-scroll {
+  flex: 1; overflow: auto;
+  scroll-padding-bottom: calc(72px + var(--safe-bottom)); /* vidět poslední bublinu nad inputem */
+}
+
+/* Input bar dole, pevně a bezpečně s notchem */
+.chat-input {
+  position: sticky; bottom: 0;
+  padding-bottom: var(--safe-bottom);
+  background: linear-gradient(180deg, transparent, rgba(0,0,0,.35));
+  backdrop-filter: blur(6px);
+}
+
+/* Text v bublině – české dělení slov, jisté zalomení */
+.chat-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;       /* dlouhá slova/URL */
+  word-break: break-word;
+  hyphens: auto;                 /* cs dělení, když může */
+}
+
+/* Reakční štítky – na mobilu se zlomí do řádku */
+.react-row { display:flex; flex-wrap:wrap; gap:.25rem; }
+
+/* Mini flyout tlačítka – pohodlný „hit area“ */
+.fly { height: 36px; min-width: 36px; padding: 0 .5rem; border-radius: 9999px; }
+
+.rg-card {
+  margin-left: auto;
+  margin-right: auto;
+  width: 100%;
+  max-width: 24rem;
+  border-radius: 1.25rem; /* rounded-xl2 */
+  border: 1px solid rgba(59, 43, 48, 0.4); /* stroke/40 */
+  background-color: rgba(20, 18, 21, 0.9); /* glass/90 */
+  padding: 1.5rem; /* p-6 */
+  box-shadow: 0 10px 30px rgba(231, 183, 169, 0.08); /* shadow-rg */
+  backdrop-filter: blur(8px);
+}
+.rg-title {
+  text-align: center;
+  letter-spacing: 0.3em;
+  font-size: 1.125rem; /* text-lg */
+  line-height: 1.75rem;
+  font-weight: 600; /* font-semibold */
+  color: var(--rg-gold);
+  margin-bottom: 1rem; /* mb-4 */
+}
+.rg-input {
+  width: 100%;
+  border-radius: 0.5rem; /* rounded-lg */
+  background-color: rgba(0, 0, 0, 0.4);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  padding-left: 0.75rem; /* px-3 */
+  padding-right: 0.75rem;
+  padding-top: 0.5rem; /* py-2 */
+  padding-bottom: 0.5rem;
+  outline: none;
+}
+.rg-input:focus {
+  outline: none;
+  box-shadow: 0 0 0 2px rgba(208, 119, 123, 0.5); /* ring-2 ring-rose/50 */
+}
+.rg-btn {
+  width: 100%;
+  border-radius: 0.5rem;
+  background-color: rgba(208, 119, 123, 0.8);
+  color: #000;
+  font-weight: 500;
+  padding-top: 0.5rem;
+  padding-bottom: 0.5rem;
+  margin-top: 0.5rem;
+  transition: background-color .15s ease;
+}
+.rg-btn:hover {
+  background-color: rgb(208, 119, 123);
+}
+.rg-hint {
+  font-size: 0.75rem; /* text-xs */
+  color: rgba(255, 255, 255, 0.6);
+  margin-top: 0.5rem;
+  text-align: center;
 }

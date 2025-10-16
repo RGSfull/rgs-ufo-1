@@ -1,4 +1,5 @@
 import BackBar from '@/app/(core)/home/BackBar'
+import Link from 'next/link'
 
 export default function SettingsPage() {
   return (
@@ -11,6 +12,14 @@ export default function SettingsPage() {
             heslo, exportovat data nebo spravovat přístupové klíče k systému
             řádu.
           </p>
+          <div className="mt-4">
+            <Link
+              href="/settings/profile"
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white/10 border border-white/10 hover:bg-white/15 text-white"
+            >
+              Upravit profil
+            </Link>
+          </div>
         </section>
       </div>
     </main>

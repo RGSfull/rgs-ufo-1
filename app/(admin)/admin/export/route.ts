@@ -1,10 +1,14 @@
-import { auth } from '@/lib/auth'
+import { ApiError, requireSuperowner } from '@/lib/guard'
 import { prisma } from '@/lib/db'
 
 export async function GET(req: Request) {
-  const s = await auth()
-  if (!s?.user || (s as any).user.globalRole !== 'SUPEROWNER') {
-    return new Response('Forbidden', { status: 403 })
+  try {
+    await requireSuperowner()
+  } catch (error) {
+    if (error instanceof ApiError) {
+      return new Response(error.message, { status: error.status })
+    }
+    throw error
   }
   const { searchParams } = new URL(req.url)
   const groupId = searchParams.get('groupId') || ''

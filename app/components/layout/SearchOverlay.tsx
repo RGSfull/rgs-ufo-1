@@ -1,18 +1,35 @@
 'use client'
 import { useEffect, useState } from 'react'
 
+type SearchResult = {
+  users: Array<{ id: string; email: string | null; displayName: string | null }>
+  groups: Array<{ id: string; name: string; isChannel: boolean }>
+  products: Array<{ id: string; title: string; priceCents: number }>
+}
+
+const emptyResult: SearchResult = { users: [], groups: [], products: [] }
+
 export default function SearchOverlay({ open, onClose }: { open: boolean; onClose: () => void }) {
   const [q, setQ] = useState('')
-  const [data, setData] = useState<{users:any[];groups:any[];products:any[]}>({ users:[], groups:[], products:[] })
+  const [data, setData] = useState<SearchResult>(emptyResult)
   useEffect(() => {
-    let t: any
+    let timer: ReturnType<typeof setTimeout> | undefined
     if (q.trim()) {
-      t = setTimeout(async () => {
+      timer = setTimeout(async () => {
         const res = await fetch(`/api/search?q=${encodeURIComponent(q)}`, { cache: 'no-store' })
-        setData(res.ok ? await res.json() : { users: [], groups: [], products: [] })
+        if (!res.ok) {
+          setData({ users: [], groups: [], products: [] })
+          return
+        }
+        const payload = (await res.json()) as SearchResult
+        setData(payload)
       }, 250)
-    } else setData({ users:[], groups:[], products:[] })
-    return () => clearTimeout(t)
+    } else {
+      setData({ users: [], groups: [], products: [] })
+    }
+    return () => {
+      if (timer) clearTimeout(timer)
+    }
   }, [q])
 
   return (

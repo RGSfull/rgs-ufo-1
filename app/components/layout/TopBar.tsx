@@ -2,22 +2,20 @@
 'use client'
 
 import Link from 'next/link'
+import { useMenu } from '@/app/providers/MenuProvider'
 
 export default function TopBar({
-  onMenu,
-  onSearch,       // ponecháno pro kompatibilitu
   onOpenSearch,
 }: {
-  onMenu: () => void
-  onSearch: (q: string) => void
   onOpenSearch: () => void
 }) {
+  const { toggle } = useMenu()
   return (
     <header className="sticky top-0 z-20 bg-[#0b0d10]/90 backdrop-blur border-b border-zinc-800">
       <div className="mx-auto max-w-[480px] px-3 py-2 flex items-center gap-2">
         {/* MENU */}
         <button
-          onClick={onMenu}
+          onClick={toggle}
           className="w-9 h-9 grid place-items-center rounded-lg border border-zinc-800 hover:border-[var(--rgsgold)]"
           aria-label="Menu"
         >

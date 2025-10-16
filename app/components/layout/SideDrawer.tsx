@@ -1,8 +1,13 @@
-'use client'
+ 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { useSession, signOut } from 'next-auth/react'
+import { Pencil, Star, Cog } from 'lucide-react'
+import { useRouter, usePathname, useSearchParams } from 'next/navigation'
+import { signOut } from 'next-auth/react'
+import { useAuth } from '@/lib/useAuth'
 import Link from 'next/link'
+import Image from 'next/image'
+import Avatar from '@/components/ui/Avatar'
 import { getGhost, setGhost } from '@/app/components/ThemeController'
 
 type Profile = {
@@ -20,13 +25,16 @@ export default function SideDrawer({
   onClose: () => void
 }) {
   const panelRef = useRef<HTMLDivElement>(null)
-  const { data } = useSession()
-  const email = (data as any)?.user?.email as string | undefined
+  const { user, status, isAuthed } = useAuth()
+  const email = isAuthed ? user?.email ?? undefined : undefined
 
   const [profile, setProfile] = useState<Profile>({})
   const [loading, setLoading] = useState(false)
   const [err, setErr] = useState<string | null>(null)
   const [ghost, setGhostState] = useState(false)
+  const router = useRouter()
+  const pathname = usePathname()
+  const sp = useSearchParams()
 
   // ===== Helpers =====
   const initials = (profile.displayName || email || 'IC').slice(0, 2).toUpperCase()
@@ -123,49 +131,44 @@ export default function SideDrawer({
           open ? 'translate-x-0' : '-translate-x-full'
         }`}
       >
-        {/* === PROFIL === */}
-        <div className="flex items-start gap-3 mb-4">
-          <label className="relative w-12 h-12 rounded-full bg-zinc-800 border border-zinc-700 grid place-items-center overflow-hidden cursor-pointer">
-            {profile.avatarUrl ? (
-              <img src={profile.avatarUrl} alt="avatar" className="w-full h-full object-cover" />
-            ) : (
-              <span className="text-sm">{initials}</span>
-            )}
-            <input
-              type="file"
-              accept="image/*"
-              className="hidden"
-              onChange={(e) => {
-                const f = e.target.files?.[0]
-                if (f) onPickAvatar(f)
-              }}
-            />
-          </label>
+        {/* HEADER – avatar nahoře, textový blok pod ním, vše lícuje vlevo s avatarem */}
+        <div className="px-4 pt-6 pb-3">
+          {/* 1) Řádek avatar + rating vpravo */}
+          <div className="flex items-start justify-between">
+            {/* Avatar – o trochu větší */}
+            <Avatar src={profile?.avatarUrl} fallback={profile?.displayName ?? email ?? 'U'} size={72} />
 
-          {/* Jména */}
-          <div className="min-w-0 flex-1">
-            <input
-              value={profile.username || ''}
-              onChange={(e) => saveProfile({ username: e.target.value })}
-              placeholder="@username"
-              className="w-full px-2 py-1 bg-zinc-900/60 border border-zinc-700 rounded text-sm mb-1 focus:outline-none focus:border-[var(--rgsgold)]"
-            />
-            <input
-              value={profile.displayName || ''}
-              onChange={(e) => saveProfile({ displayName: e.target.value })}
-              placeholder="Zobrazované jméno"
-              className="w-full px-2 py-1 bg-zinc-900/60 border border-zinc-700 rounded text-sm focus:outline-none focus:border-[var(--rgsgold)]"
-            />
-            <div className="text-[11px] text-zinc-500 truncate mt-1">{email || '—'}</div>
+            {/* ⭐ hodnocení – necháváme beze změny (VendorBadge obsahuje Star + čísla) */}
+            <div className="flex items-center gap-1 shrink-0 whitespace-nowrap opacity-90">
+              <VendorBadge userId={user?.id ?? ''} />
+            </div>
+          </div>
 
-            <div className="mt-2 flex items-center gap-2">
+          {/* 2) Textový blok pod avatarem – lícuje s jeho levou hranou */}
+          <div className="mt-3">
+            {/* Jméno + malá tužka (jen outline ikona) v jedné řadě */}
+            <div className="flex items-baseline gap-2 min-w-0">
+              <h2 className="truncate text-[1.1rem] font-semibold leading-[1.15] text-white/90">
+                {profile?.displayName ?? email}
+              </h2>
+
+              {/* ✏️ jen outline (žádné kolečko) */}
               <button
-                onClick={() => signOut({ callbackUrl: '/login' })}
-                className="px-2 py-1 text-[11px] rounded border border-zinc-700 hover:border-[var(--rgsgold)]"
+                aria-label="Upravit osobní údaje"
+                title="Upravit osobní údaje"
+                onClick={() => {
+                  const q = new URLSearchParams(sp?.toString() ?? '')
+                  q.set('profile', 'edit')
+                  router.push(`${pathname}?${q.toString()}`, { scroll: false })
+                }}
+                className="p-0 inline-flex items-center text-[#E7006F] hover:text-[#ff2a92] active:opacity-90 transition"
               >
-                Přepnout účet
+                <Pencil className="w-4 h-4 stroke-current" />
               </button>
             </div>
+
+            {/* E-mail – menší, blízko jménu, nikdy nepřeteče */}
+            <div className="mt-0.5 text-[0.9rem] text-white/75 truncate">{email}</div>
           </div>
         </div>
 
@@ -178,23 +181,31 @@ export default function SideDrawer({
           className="w-full px-3 py-2 bg-zinc-900/70 border border-zinc-700 rounded text-sm focus:outline-none focus:border-[var(--rgsgold)] mb-3"
         />
 
-        {/* TOGGLES */}
-        <div className="flex items-center gap-3 mb-3 text-sm">
-          <label className="flex items-center gap-2">
-            <input type="checkbox" className="accent-[var(--rgsgold)]" /> Night
-          </label>
-          <label className="flex items-center gap-2">
-            <input
-              type="checkbox"
-              className="accent-[var(--rgsgold)]"
-              checked={ghost}
-              onChange={(e) => {
-                setGhostState(e.target.checked)
-                setGhost(e.target.checked)
-              }}
-            />
-            Ghost
-          </label>
+        {/* ŘÁDEK: Night / Ghost + ⚙️ zcela vpravo */}
+        <div className="px-4 mt-1 mb-3">
+          <div className="flex items-center justify-between">
+            {/* levá část: přepínače */}
+            <div className="flex items-center gap-5">
+              <label className="flex items-center gap-2 text-sm">
+                <input type="checkbox" checked={false} onChange={() => {}} />
+                <span>Night</span>
+              </label>
+              <label className="flex items-center gap-2 text-sm">
+                <input type="checkbox" checked={ghost} onChange={(e) => { setGhostState(e.target.checked); setGhost(e.target.checked); }} />
+                <span>Ghost</span>
+              </label>
+            </div>
+
+            {/* pravá část: ozubené kolo – malý button, lícuje s okrajem panelu */}
+            <button
+              aria-label="Nastavení profilu"
+              title="Nastavení profilu"
+              onClick={() => router.push('/settings/profile')}
+              className="grid place-items-center h-6 w-6 md:h-7 md:w-7 rounded-full text-[#E7006F] border border-[#E7006F]/40 hover:bg-[#E7006F]/10 active:scale-95 transition shrink-0 mr-[2px]"
+            >
+              <Cog className="w-3.5 h-3.5 md:w-4 md:h-4" />
+            </button>
+          </div>
         </div>
 
         {err && <div className="text-[12px] text-red-400 mb-2">{err}</div>}
@@ -236,4 +247,20 @@ export default function SideDrawer({
       </div>
     </div>
   )
+}
+
+function VendorBadge({ userId }:{ userId:string }){
+  const [data, setData] = useState<{average:string, count:number}|null>(null);
+  useEffect(()=>{
+    if(!userId) return;
+    fetch(`/api/vendor/ratings?userId=${userId}`,{cache:"no-store"}).then(r=>r.json()).then(j=>setData(j)).catch(()=>{});
+  },[userId]);
+  if (!data) return null;
+  return (
+    <Link href={`/profile/${userId}`} className="flex items-center gap-1 text-sm opacity-80 hover:opacity-100">
+      <Star className="w-4 h-4 fill-[#E7006F] stroke-[#E7006F]" />
+      <span>{data.average}</span>
+      <span className="opacity-60">({data.count})</span>
+    </Link>
+  );
 }

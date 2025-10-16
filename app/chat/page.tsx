@@ -1,135 +1,60 @@
-'use client'
 
-import { useEffect, useState } from 'react'
-import TopBar from '@/app/components/layout/TopBar'
-import SideDrawer from '@/app/components/layout/SideDrawer'
-import Fab from '@/app/components/layout/Fab'
-import ActionSheet from '@/app/components/layout/ActionSheet'
-import SearchOverlay from '@/app/components/layout/SearchOverlay'
+"use client";
+import useSWR from 'swr'
+import Link from 'next/link'
+import { useEffect } from 'react'
+import { socket } from '@/lib/socket'
+import ProfileEditorModal from '@/components/profile/ProfileEditorModal'
+// FAB je řešen globálně v app/chat/layout.tsx
 
-type Room = {
-  id: string
-  name: string
-  nameForMe: string
-  isChannel: boolean
-  createdAt: string
-  preview: string | null
-  previewAt: string | null
-  unreadCount: number
-}
+const fetcher = (u: string) => fetch(u, { cache: 'no-store' }).then(r => r.json())
 
-export default function ChatListPage() {
-  const [drawer, setDrawer] = useState(false)
-  const [sheet, setSheet] = useState(false)
-  const [searchOpen, setSearchOpen] = useState(false)
-
-  const [rooms, setRooms] = useState<Room[]>([])
-  const [loading, setLoading] = useState(true)
-
-  // načti skupiny z API
-  async function load(q: string = '') {
-    setLoading(true)
-    try {
-      const res = await fetch('/api/groups', { cache: 'no-store' })
-      if (!res.ok) throw new Error('Chyba při načítání skupin')
-      const j = await res.json()
-      let list: Room[] = j.groups || []
-      if (q) {
-        const qq = q.toLowerCase()
-        list = list.filter((r: Room) => r.nameForMe?.toLowerCase().includes(qq) || r.name?.toLowerCase().includes(qq))
-      }
-      setRooms(list)
-    } catch (e) {
-      console.error(e)
-      setRooms([])
-    } finally {
-      setLoading(false)
-    }
-  }
+export default function ChatHomePage() {
+  const { data, mutate } = useSWR('/api/conversations', fetcher, { keepPreviousData: true })
+  const items = data?.items ?? []
 
   useEffect(() => {
-    load()
-  }, [])
+    (async () => {
+      try {
+        await fetch('/api/socket')
+        if (!socket.connected) socket.connect()
+        const onUpdate = () => mutate()
+        socket.on('conversations:update', onUpdate)
+        return () => { socket.off('conversations:update', onUpdate) }
+      } catch {}
+    })()
+  }, [mutate])
 
   return (
-    <main className="min-h-dvh text-white rg-bg">
-      {/* horní panel */}
-      <TopBar
-        onMenu={() => setDrawer(true)}
-        onSearch={(q: string) => load(q)}
-        onOpenSearch={() => setSearchOpen(true)}
-      />
+    <main className="relative mx-auto w-full max-w-screen-sm px-4 md:px-6 py-5 md:py-8">
+      <header className="mb-5 md:mb-6">
+        <div className="flex items-center justify-between">
+          <h1 className="text-lg md:text-xl font-bold tracking-wide">INNER CIRCLE</h1>
+          <span className="inline-flex h-3 w-3 rounded-full bg-pink-500/80 shadow"></span>
+        </div>
+        <p className="mt-1 text-sm opacity-70">Privátní zprávy, kruhy a rychlé akce.</p>
+      </header>
 
-      {/* seznam chatů */}
-      <div className="mx-auto max-w-[480px] px-3 py-3">
-        {loading ? (
-          <div className="text-zinc-400 text-sm">Načítám…</div>
-        ) : rooms.length === 0 ? (
-          <div className="text-zinc-400 text-sm">
-            Žádné místnosti k zobrazení.
+      <div className="space-y-3">
+        {items.length > 0 ? items.map((c: any) => (
+          <Link key={c.threadId} href={`/chat/${c.peer.id}`} className="block">
+            <div className="w-full rounded-2xl border border-white/10 bg-white/5 backdrop-blur hover:bg-white/7.5 transition-colors px-4 py-3 md:px-5 md:py-4 flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <div className="truncate font-medium">{c.peer.label}</div>
+                <div className="truncate text-sm opacity-70">{c.last?.content ?? '—'}</div>
+              </div>
+              {c.unread > 0 && <span className="h-2.5 w-2.5 rounded-full bg-pink-500 inline-block" />}
+            </div>
+          </Link>
+        )) : (
+          <div className="rounded-2xl border border-white/10 bg-white/5 p-5 text-center">
+            <div className="text-base font-medium">Zatím žádné chaty</div>
+            <p className="mt-1 text-sm opacity-70">Použij akci „✎“ vpravo dole a založ nový DM nebo kruh.</p>
           </div>
-        ) : (
-          <ul className="flex flex-col">
-            {rooms.map((r) => (
-              <li key={r.id}>
-                <a
-                  href={`/chat/${r.id}`}
-                  className="flex items-center gap-3 py-3 border-b border-zinc-800 hover:bg-zinc-900/30 transition-colors"
-                >
-                  {/* avatar / sigil */}
-                  <div className="w-12 h-12 rounded-full bg-zinc-800 border border-zinc-700 grid place-items-center text-[var(--rgsgold)]">
-                    🜂
-                  </div>
-
-                  {/* texty */}
-                  <div className="min-w-0 grow">
-                    <div className="flex items-center justify-between">
-                      <div className="font-medium truncate">
-                        {r.nameForMe || r.name}
-                      </div>
-                      <div className="text-[11px] text-zinc-500">
-                        {r.previewAt
-                          ? new Date(r.previewAt).toLocaleTimeString()
-                          : ''}
-                      </div>
-                    </div>
-                    <div className="text-[12px] text-zinc-400 truncate">
-                      {r.preview || (r.isChannel ? 'Channel' : 'Group')}
-                    </div>
-                  </div>
-
-                  {/* počet nepřečtených */}
-                  {r.unreadCount > 0 && (
-                    <span className="ml-2 text-[11px] px-2 py-0.5 rounded-full bg-[var(--rgsgold)] text-black">
-                      {r.unreadCount}
-                    </span>
-                  )}
-                </a>
-              </li>
-            ))}
-          </ul>
         )}
       </div>
-
-      {/* plovoucí tlačítko */}
-      <Fab onClick={() => setSheet(true)} />
-
-      {/* spodní panel "Nový..." */}
-      <ActionSheet
-        open={sheet}
-        onClose={() => setSheet(false)}
-        onCreate={(type: 'contact' | 'group' | 'channel' | 'shop') => {
-          setSheet(false)
-          // TODO: přidej reálné akce
-          alert(`(demo) vytvořit: ${type}`)
-        }}
-      />
-
-      {/* levý drawer */}
-      <SideDrawer open={drawer} onClose={() => setDrawer(false)} />
-
-      {/* overlay hledání */}
-      <SearchOverlay open={searchOpen} onClose={() => setSearchOpen(false)} />
+  <div className="h-8" />
+      <ProfileEditorModal />
     </main>
   )
 }

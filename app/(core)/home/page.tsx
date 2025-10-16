@@ -1,8 +1,10 @@
-// app/page.tsx
-import { redirect } from 'next/navigation'
-import { auth } from '@/lib/auth'
+import ConversationsList from '@/components/ConversationsList'
 
-export default async function RootPage() {
-  const session = await auth()
-  redirect(session ? '/chat' : '/login')
+export default function HomePage() {
+  return (
+    <main className="p-4">
+      <h1 className="text-xl font-semibold mb-4">Konverzace</h1>
+      <ConversationsList />
+    </main>
+  )
 }

@@ -1,8 +1,16 @@
-import { json, ApiError, requireSession } from '@/lib/guard'
+import { json, ApiError, requireSessionJson } from '@/lib/guard'
 import { prisma } from '@/lib/db'
 
-const channels = (global as any).__sseChannels || new Map<string, Set<WritableStreamDefaultWriter<string>>>()
-;(global as any).__sseChannels = channels
+type ChannelWriter = WritableStreamDefaultWriter<string>
+type ChannelRegistry = Map<string, Set<ChannelWriter>>
+
+declare global {
+  // eslint-disable-next-line no-var
+  var __sseChannels: ChannelRegistry | undefined
+}
+
+const channels: ChannelRegistry = globalThis.__sseChannels ?? new Map()
+globalThis.__sseChannels = channels
 
 export async function GET(req: Request) {
   try {
@@ -10,8 +18,8 @@ export async function GET(req: Request) {
     const groupId = searchParams.get('groupId') || ''
     if (!groupId) throw new ApiError(400, 'Missing groupId')
 
-    const s = await requireSession()
-    const userId = (s as any).user.id as string
+  const { user } = await requireSessionJson()
+  const userId = user.id
 
     // auto-join jako MEMBER, pokud ještě nejsem
     const mem = await prisma.membership.findUnique({ where: { userId_groupId: { userId, groupId } } })
@@ -27,8 +35,12 @@ export async function GET(req: Request) {
 
     const interval = setInterval(() => { writer.write(`: ping\n\n`) }, 15000)
 
-    const cleanup = () => { clearInterval(interval); channels.get(groupId)?.delete(writer); try{ writer.close() }catch{} }
-    ;(req as any).signal?.addEventListener?.('abort', cleanup)
+    const cleanup = () => {
+      clearInterval(interval)
+      channels.get(groupId)?.delete(writer)
+      void writer.close().catch(() => {})
+    }
+    req.signal.addEventListener('abort', cleanup, { once: true })
 
     await writer.write(`event: ready\ndata: {"groupId":"${groupId}"}\n\n`)
     return new Response(stream.readable, {

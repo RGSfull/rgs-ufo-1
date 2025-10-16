@@ -1,9 +1,9 @@
 import { prisma } from '@/lib/db'
-import { json, requireSession, ApiError } from '@/lib/guard'
+import { json, requireSessionJson, ApiError } from '@/lib/guard'
 
 export async function GET(req: Request) {
   try {
-    await requireSession()
+  await requireSessionJson()
     const { searchParams } = new URL(req.url)
     const q = (searchParams.get('q') || '').trim()
     if (!q) return json({ users: [], groups: [], products: [] })

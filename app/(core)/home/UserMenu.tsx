@@ -4,12 +4,19 @@ import { useSession, signOut } from 'next-auth/react'
 import Dropdown from '@/components/ui/Dropdown'
 import { useEffect, useState } from 'react'
 
+type SessionUser = {
+  email?: string | null
+  name?: string | null
+  globalRole?: 'SUPEROWNER' | 'USER'
+}
+
 export default function UserMenu() {
   const { data } = useSession()
-  const email = (data as any)?.user?.email as string | undefined
-  const globalRole = (data as any)?.user?.globalRole as 'SUPEROWNER' | 'USER' | undefined
-  const display = email ? email.split('@')[0] : (data as any)?.user?.name || 'Operative'
-  const initials = display?.slice(0, 2)?.toUpperCase() || 'OP'
+  const user = (data?.user as SessionUser | undefined) ?? undefined
+  const email = typeof user?.email === 'string' ? user.email : undefined
+  const globalRole = user?.globalRole
+  const display = email ? email.split('@')[0] : user?.name ?? 'Operative'
+  const initials = display.slice(0, 2).toUpperCase()
 
   // simple theme toggle (přepne root proměnné)
   const [dark, setDark] = useState(true)

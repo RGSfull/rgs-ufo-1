@@ -1,54 +1,119 @@
-import { prisma } from '@/lib/db'
-import { json, requireSession, ApiError } from '@/lib/guard'
+import { prisma } from "@/lib/db";
+import { json, requireSessionJson, ApiError } from "@/lib/guard";
 
+export const dynamic = 'force-dynamic'
+export const runtime = 'nodejs'
 export async function GET() {
   try {
-    const s = await requireSession()
-    const uid = (s as any).user.id as string
+    const { user } = await requireSessionJson();
+    const uid = String(user.id);
 
-    // načti všechny skupiny, kde je uživatel členem
+    // 1) Group IDs, kde jsem člen
+    const myMemberships = await prisma.membership.findMany({ where: { userId: uid }, select: { groupId: true } });
+    const groupIds = Array.from(new Set(myMemberships.map(m => m.groupId)));
+    if (groupIds.length === 0) return json({ groups: [] });
+
+    // 2) Metadata skupin + členové (pro DM detekci a peer)
     const groups = await prisma.group.findMany({
-      where: { memberships: { some: { userId: uid } } },
+      where: { id: { in: groupIds } },
       select: {
         id: true,
         name: true,
         isChannel: true,
         createdAt: true,
-        memberships: {
-          select: {
-            userId: true,
-            user: { select: { displayName: true, email: true } }
-          }
-        },
-        messages: {
-          orderBy: { createdAt: 'desc' },
-          take: 1,
-          select: { content: true, createdAt: true }
-        }
+        memberships: { select: { userId: true, user: { select: { id: true, displayName: true, email: true } } } },
       },
-      orderBy: { createdAt: 'desc' }
-    })
+    });
 
-    // převod na tvar, který čeká chat seznam
-    const mapped = groups.map((g: any) => ({
-      id: g.id,
-      name: g.name,
-      isChannel: g.isChannel,
-      createdAt: g.createdAt,
-      nameForMe: g.isChannel
-        ? g.name
-        : (g.memberships.find((m: any) => m.userId !== uid)?.user.displayName ||
-           g.memberships.find((m: any) => m.userId !== uid)?.user.email.split('@')[0] ||
-           'Soukromý chat'),
-      preview: g.messages[0]?.content ?? null,
-      previewAt: g.messages[0]?.createdAt ?? null,
-      unreadCount: 0 // zatím fixně, lze doplnit podle MessageSeen
-    }))
+    // 3) Poslední zprávy
+    const messagesDesc = await prisma.message.findMany({
+      where: {
+        groupId: { in: groupIds },
+        deletedAt: null,
+        OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }],
+      },
+      orderBy: { createdAt: 'desc' },
+      select: { id: true, groupId: true, content: true, createdAt: true, authorId: true },
+    });
+    const lastMsgByGroup = new Map<string, typeof messagesDesc[number]>();
+    for (const msg of messagesDesc) {
+      if (!lastMsgByGroup.has(msg.groupId)) {
+        lastMsgByGroup.set(msg.groupId, msg);
+        if (lastMsgByGroup.size === groupIds.length) break;
+      }
+    }
 
-    return json({ groups: mapped })
+    // 4) Unread
+    let unreadByGroup = new Map<string, number>();
+    try {
+      const unreadRaw = await prisma.message.groupBy({
+        by: ['groupId'],
+        where: {
+          groupId: { in: groupIds },
+          authorId: { not: uid },
+          deletedAt: null,
+          OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }],
+          NOT: { seen: { some: { userId: uid } } },
+        },
+        _count: { _all: true },
+      });
+      unreadByGroup = new Map(unreadRaw.map(r => [r.groupId, r._count._all]));
+    } catch {
+      const fallbackMsgs = await prisma.message.findMany({
+        where: {
+          groupId: { in: groupIds },
+          authorId: { not: uid },
+          deletedAt: null,
+          OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }],
+        },
+        select: { groupId: true, seen: { where: { userId: uid }, select: { userId: true } } },
+      });
+      for (const m of fallbackMsgs) {
+        if (m.seen.length) continue;
+        unreadByGroup.set(m.groupId, (unreadByGroup.get(m.groupId) ?? 0) + 1);
+      }
+    }
+
+    // 5) Payload s isDM & peerUserId
+    const results = groups.map(g => {
+      const members = g.memberships;
+      const isDM = !g.isChannel && members.length === 2;
+      const peer = isDM ? members.find(m => m.userId !== uid)?.user : null;
+      const peerDisplay = peer ? (peer.displayName || (peer.email?.split('@')[0] ?? 'Uživatel')) : null;
+      const last = lastMsgByGroup.get(g.id);
+      let preview: string | null = null;
+      let previewAt: Date | null = null;
+      if (last) {
+        const text = last.content || null;
+        preview = text || null;
+        previewAt = last.createdAt;
+      }
+      return {
+        id: g.id,
+        title: g.name || peerDisplay || null,
+        isChannel: g.isChannel ?? false,
+        isDM,
+        peerUserId: isDM && peer ? peer.id : null,
+        peerDisplayName: peerDisplay,
+        membersCount: members.length,
+        lastMessage: last ? { id: last.id, text: last.content, authorId: last.authorId, createdAt: last.createdAt } : null,
+        unread: unreadByGroup.get(g.id) || 0,
+        updatedAt: g.createdAt, // původně updatedAt v návrhu – ve schématu není, použijeme createdAt
+        createdAt: g.createdAt,
+        preview,
+        previewAt,
+      };
+    });
+
+    results.sort((a, b) => {
+      const at = a.previewAt ? new Date(a.previewAt).valueOf() : new Date(a.createdAt).valueOf();
+      const bt = b.previewAt ? new Date(b.previewAt).valueOf() : new Date(b.createdAt).valueOf();
+      return bt - at;
+    });
+
+    return json({ groups: results });
   } catch (e) {
-    if (e instanceof ApiError)
-      return json({ error: e.message }, { status: e.status })
-    return json({ error: 'Internal error' }, { status: 500 })
+    if (e instanceof ApiError) return json({ error: e.message }, { status: e.status });
+    return json({ error: 'Internal error' }, { status: 500 });
   }
 }

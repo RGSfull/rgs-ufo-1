@@ -1,14 +1,16 @@
 import { prisma } from '@/lib/db'
-import { json, requireSession, ApiError } from '@/lib/guard'
+import { json, requireSessionJson, ApiError } from '@/lib/guard'
 
 export async function GET() {
   try {
-    await requireSession()
+  await requireSessionJson()
     const users = await prisma.user.findMany({
       select: {
         id: true,
         email: true,
         displayName: true,
+        avatarUrl: true,
+        tag: true,
         createdAt: true
       },
       orderBy: { createdAt: 'asc' },

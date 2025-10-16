@@ -1,31 +1,35 @@
-// app/api/presence/route.ts
-import { json, requireSession, ApiError } from '@/lib/guard'
-import { heartbeat, getPresence } from '@/lib/presence'
+import { json, requireSessionJson, ApiError } from '@/lib/guard'
+import { getPresence, heartbeat } from '@/lib/presence'
 
 export async function POST(req: Request) {
   try {
-    const s = await requireSession()
-    const uid = (s as any).user.id as string
-    const { groupId, typing } = await req.json().catch(() => ({})) as { groupId?: string; typing?: boolean }
+    const { user } = await requireSessionJson()
+    const uid = user.id
+
+    const rawBody = await req.json().catch(() => null)
+    const { groupId, typing } = (rawBody && typeof rawBody === 'object' ? rawBody : {}) as {
+      groupId?: string
+      typing?: boolean
+    }
     if (!groupId) throw new ApiError(400, 'Missing groupId')
-    heartbeat(groupId, uid, !!typing)
+    heartbeat(groupId, uid, Boolean(typing))
     return json({ ok: true })
-  } catch (e) {
-    if (e instanceof ApiError) return json({ error: e.message }, { status: e.status })
+  } catch (error) {
+    if (error instanceof ApiError) return json({ error: error.message }, { status: error.status })
     return json({ error: 'Internal error' }, { status: 500 })
   }
 }
 
 export async function GET(req: Request) {
   try {
-    await requireSession()
+    await requireSessionJson()
     const { searchParams } = new URL(req.url)
     const groupId = searchParams.get('groupId') || ''
     if (!groupId) throw new ApiError(400, 'Missing groupId')
-    const p = getPresence(groupId)
-    return json(p)
-  } catch (e) {
-    if (e instanceof ApiError) return json({ error: e.message }, { status: e.status })
+    const { online, typing } = getPresence(groupId)
+    return json({ online, typing })
+  } catch (error) {
+    if (error instanceof ApiError) return json({ error: error.message }, { status: error.status })
     return json({ error: 'Internal error' }, { status: 500 })
   }
 }

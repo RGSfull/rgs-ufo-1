@@ -36,6 +36,18 @@
   box-shadow: var(--glow);
 }
 
+/* Auth card (login/register) */
+.auth-card {
+  background: linear-gradient(180deg, rgba(255,255,255,.02), rgba(255,255,255,.01));
+  border: 1px solid rgba(183,110,121,.25);
+  box-shadow: 0 4px 28px rgba(183,110,121,.10), 0 0 0 1px rgba(255,255,255,.02) inset;
+}
+.auth-head {
+  letter-spacing: .28em;
+  color: #d9bac0;
+  font-weight: 600;
+}
+
 /* dolní dock */
 .rg-dock {
   border:1px solid var(--border);

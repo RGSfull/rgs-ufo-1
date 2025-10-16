@@ -1,13 +1,13 @@
 import { prisma } from '@/lib/db'
-import { json, requireSession, ApiError } from '@/lib/guard'
+import { json, requireSessionJson, ApiError } from '@/lib/guard'
 import { isSuperowner } from '@/lib/rbac'
 
 type Params = { params: { id: string } }
 
 export async function GET(_req: Request, { params }: Params) {
   try {
-    const s = await requireSession()
-    const uid = (s as any).user.id as string
+    const { user } = await requireSessionJson()
+    const uid = user.id
 
     const g = await prisma.group.findUnique({
       where: { id: params.id },
@@ -50,9 +50,9 @@ export async function GET(_req: Request, { params }: Params) {
 
 export async function DELETE(_req: Request, { params }: Params) {
   try {
-    const s = await requireSession()
-    const uid = (s as any).user.id as string
-    const supero = isSuperowner((s as any).user.globalRole as any)
+    const { user } = await requireSessionJson()
+    const uid = user.id
+    const supero = isSuperowner(user.globalRole)
 
     if (!supero) {
       const mem = await prisma.membership.findUnique({

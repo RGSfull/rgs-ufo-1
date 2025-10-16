@@ -1,11 +1,17 @@
 // app/api/chat/stream/route.ts
-import { json, ApiError, requireSession } from '@/lib/guard'
+import { json, ApiError, requireSessionJson } from '@/lib/guard'
 import { prisma } from '@/lib/db'
 
-const channels =
-  (global as any).__sseChannels ||
-  new Map<string, Set<WritableStreamDefaultWriter<string>>>()
-;(global as any).__sseChannels = channels
+type SSEWriter = WritableStreamDefaultWriter<string>
+type SSEChannels = Map<string, Set<SSEWriter>>
+
+declare global {
+  // eslint-disable-next-line no-var
+  var __sseChannels: SSEChannels | undefined
+}
+
+const channels: SSEChannels = globalThis.__sseChannels ?? new Map()
+globalThis.__sseChannels = channels
 
 export async function GET(req: Request) {
   try {
@@ -13,8 +19,8 @@ export async function GET(req: Request) {
     const groupId = searchParams.get('groupId') || ''
     if (!groupId) throw new ApiError(400, 'Missing groupId')
 
-    const s = await requireSession()
-    const uid = (s as any).user.id as string
+  const { user } = await requireSessionJson()
+  const uid = user.id
 
     // tichý auto-join: pokud ještě nejsem člen, přidej mě jako MEMBER
     const mem = await prisma.membership.findUnique({
@@ -33,8 +39,8 @@ export async function GET(req: Request) {
       },
     })
     const writer = stream.writable.getWriter()
-    if (!channels.has(groupId)) channels.set(groupId, new Set())
-    channels.get(groupId)!.add(writer)
+  if (!channels.has(groupId)) channels.set(groupId, new Set())
+  channels.get(groupId)!.add(writer)
 
     // heartbeat, aby proxy neukončila spojení
     const interval = setInterval(() => {
@@ -44,9 +50,14 @@ export async function GET(req: Request) {
     const cleanup = () => {
       clearInterval(interval)
       channels.get(groupId)?.delete(writer)
-      try { writer.close() } catch {}
+      try {
+        writer.close()
+      } catch {
+        // ignore writer close errors
+      }
     }
-    ;(req as any).signal?.addEventListener?.('abort', cleanup)
+
+    req.signal?.addEventListener('abort', cleanup)
 
     // úvodní event
     await writer.write(`event: ready\ndata: {"groupId":"${groupId}"}\n\n`)
