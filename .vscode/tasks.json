@@ -1,0 +1,17 @@
+{
+	"version": "2.0.0",
+	"tasks": [
+		{
+			"label": "pnpm dev on 3000",
+			"type": "shell",
+			"command": "pnpm",
+			"args": [
+				"-C",
+				"C:\\dev\\rgs-ufo",
+				"dev"
+			],
+			"isBackground": true,
+			"group": "build"
+		}
+	]
+}

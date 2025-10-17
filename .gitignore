@@ -1,0 +1,23 @@
+# build output
+.next/
+dist/
+out/
+build/
+
+# dependencies
+node_modules/
+
+# env
+.env
+.env.*
+fly-secrets.env
+
+# logs
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+*.log
+
+# system
+.DS_Store
+Thumbs.db

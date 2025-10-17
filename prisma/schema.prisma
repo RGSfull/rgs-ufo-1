@@ -1,0 +1,308 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+//
+// ===== ENUMY =====
+//
+enum GlobalRole {
+  SUPEROWNER
+  USER
+}
+
+enum GroupRole {
+  OWNER
+  ADMIN
+  MODERATOR
+  MEMBER
+}
+
+enum MessageType {
+  USER
+  SYSTEM
+}
+
+// === DM Threads & Receipts ===
+enum ReceiptStatus {
+  SENT
+  DELIVERED
+  READ
+  FAILED
+  BLOCKED
+}
+
+enum ContactStatus {
+  PENDING
+  CONFIRMED
+}
+
+//
+// ===== MODELY =====
+//
+
+model User {
+  id           String     @id @default(cuid())
+  email        String     @unique
+  passwordHash String
+  globalRole   GlobalRole @default(USER)
+  displayName  String?
+  username     String?    @unique // handle @username (volitelné, ale užitečné)
+  bio          String? // krátký popis
+  avatarUrl    String? // URL profilovky
+  phoneE164    String?    @unique
+  tag          String?    @unique
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+  vendorRatingsReceived VendorRating[] @relation("vendor_target")
+  vendorRatingsGiven    VendorRating[] @relation("vendor_author")
+
+  messages    Message[]
+  memberships Membership[]
+  MessageSeen MessageSeen[]
+  reactions   MessageReaction[]
+  dmReactions DmMessageReaction[]
+
+  profiles     UserProfile[]
+}
+
+// Hodnocení vendora (uživatele jako prodejce)
+model VendorRating {
+  id          String   @id @default(cuid())
+  targetUserId String
+  authorUserId String
+  stars       Int      // 0–5
+  comment     String?  // volitelný text
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  target User @relation("vendor_target", fields: [targetUserId], references: [id])
+  author User @relation("vendor_author", fields: [authorUserId], references: [id])
+
+  @@index([targetUserId, createdAt])
+  @@unique([targetUserId, authorUserId]) // 1 autor = 1 rating
+
+}
+
+model Group {
+  id                 String    @id @default(cuid())
+  name               String
+  isChannel          Boolean   @default(true)
+  messageTtlSeconds  Int       @default(0)
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  // relace
+  memberships Membership[]
+  messages    Message[]
+}
+
+model Message {
+  id        String      @id @default(cuid())
+  groupId   String
+  authorId  String
+  type      MessageType @default(USER)
+  content   String
+  createdAt DateTime    @default(now())
+  expiresAt DateTime?
+
+  // media
+  mediaUrl  String?
+  mediaType String?
+  mediaSize Int?
+
+  // odpovědi (thread)
+  parentId String?
+  parent   Message?  @relation("ReplyThread", fields: [parentId], references: [id])
+  replies  Message[] @relation("ReplyThread")
+
+  // soft delete
+  deletedAt   DateTime?
+  deletedById String?
+
+  // relace
+  group     Group             @relation(fields: [groupId], references: [id])
+  author    User              @relation(fields: [authorId], references: [id])
+  seen      MessageSeen[]
+  reactions MessageReaction[]
+}
+
+model MessageSeen {
+  id        String   @id @default(cuid())
+  messageId String
+  userId    String
+  seenAt    DateTime @default(now())
+
+  message Message @relation(fields: [messageId], references: [id])
+  user    User    @relation(fields: [userId], references: [id])
+
+  @@unique([messageId, userId])
+}
+
+model MessageReaction {
+  id        String   @id @default(cuid())
+  messageId String
+  userId    String
+  emoji     String
+  createdAt DateTime @default(now())
+
+  message Message @relation(fields: [messageId], references: [id])
+  user    User    @relation(fields: [userId], references: [id])
+
+  @@unique([messageId, userId, emoji])
+}
+
+model Membership {
+  id      String    @id @default(cuid())
+  userId  String
+  groupId String
+  role    GroupRole @default(MEMBER)
+
+  user  User  @relation(fields: [userId], references: [id])
+  group Group @relation(fields: [groupId], references: [id])
+
+  @@unique([userId, groupId])
+}
+
+model Product {
+  id         String   @id @default(cuid())
+  title      String
+  priceCents Int
+  stock      Int      @default(0)
+  createdAt  DateTime @default(now())
+}
+
+model DmThread {
+  id        String     @id @default(cuid())
+  key       String     @unique
+  aUserId   String
+  bUserId   String
+  createdAt DateTime   @default(now())
+
+  messages  DmMessage[]
+}
+
+model DmMessage {
+  id        String    @id @default(cuid())
+  threadId  String
+  authorId  String
+  content   String
+  parentId  String?
+  createdAt DateTime  @default(now())
+  editedAt  DateTime?
+  deletedAt DateTime?
+  expiresAt DateTime?
+
+  thread    DmThread  @relation(fields: [threadId], references: [id])
+  // self-reply relation for previews
+  parent    DmMessage? @relation("DmReplyThread", fields: [parentId], references: [id])
+  replies   DmMessage[] @relation("DmReplyThread")
+
+  receipts  MessageReceipt[]
+  reactions DmMessageReaction[]
+
+  @@index([threadId, createdAt])
+}
+
+model MessageReceipt {
+  id        String         @id @default(cuid())
+  messageId String
+  userId    String
+  status    ReceiptStatus
+  at        DateTime       @default(now())
+
+  message   DmMessage      @relation(fields: [messageId], references: [id])
+
+  @@index([messageId, userId])
+  @@index([userId, status])
+}
+
+model DmMessageReaction {
+  id        String   @id @default(cuid())
+  messageId String
+  userId    String
+  emoji     String
+  createdAt DateTime @default(now())
+
+  message DmMessage @relation(fields: [messageId], references: [id])
+  user    User      @relation(fields: [userId], references: [id])
+
+  @@unique([messageId, userId, emoji])
+  @@index([messageId])
+}
+
+// Append-only archiv DmMessage (WORM)
+model ArchiveMessage {
+  id          String   @id @default(cuid())
+  sourceId    String   // DmMessage.id
+  threadId    String
+  authorId    String
+  content     String
+  createdAt   DateTime
+  archivedAt  DateTime @default(now())
+
+  contentHash String
+  prevHash    String?
+  chainHash   String
+
+  @@index([threadId, createdAt])
+}
+
+// Volitelné alias profily pro uživatele
+model UserProfile {
+  id          String   @id @default(cuid())
+  userId      String
+  label       String
+  displayName String?
+  avatarUrl   String?
+  isDefault   Boolean  @default(false)
+
+  user        User     @relation(fields: [userId], references: [id])
+
+  @@index([userId, isDefault])
+}
+
+// Jednoduchá evidence uploadů (mapa checksum -> cesta/mime/size)
+model Upload {
+  checksum   String   @id
+  path       String
+  mime       String
+  size       Int
+  uploaderId String?
+  createdAt  DateTime @default(now())
+}
+
+// Social primitives: contacts, blocks and mutes
+model Contact {
+  id          String         @id @default(cuid())
+  requesterId String
+  targetId    String
+  status      ContactStatus  @default(PENDING)
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+
+  @@unique([requesterId, targetId], name: "contact_req_target")
+  @@index([targetId, status], name: "contact_inbox_idx")
+}
+
+model Block {
+  id        String   @id @default(cuid())
+  blockerId String
+  targetId  String
+  createdAt DateTime @default(now())
+
+  @@unique([blockerId, targetId], name: "blocker_target")
+}
+
+model Mute {
+  id        String   @id @default(cuid())
+  ownerId   String
+  peerId    String
+  createdAt DateTime @default(now())
+
+  @@unique([ownerId, peerId], name: "mute_owner_peer")
+}

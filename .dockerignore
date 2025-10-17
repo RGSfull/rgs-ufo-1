@@ -1,0 +1,10 @@
+# ignoruj běžné pracovní adresáře, ale ne buildové zdroje
+node_modules
+.next
+.git
+.gitignore
+.env
+.env.*
+README.md
+Dockerfile
+fly.toml
