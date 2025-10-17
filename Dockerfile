@@ -13,6 +13,9 @@ RUN apt-get update \
  && corepack prepare pnpm@10.18.3 --activate \
  && pnpm --version
 
+# create non-root user early so builder can chown files to it
+RUN useradd -m nextjs
+
 # ---------- deps ----------
 FROM base AS deps
 COPY package.json pnpm-lock.yaml ./
@@ -26,10 +29,11 @@ COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 RUN pnpm prisma:generate
 RUN pnpm build
+# Ensure build outputs and node_modules are owned by nextjs so runner can run without permission issues
+RUN chown -R nextjs:nextjs /app/node_modules /app/.prisma /app/.next || true
 
 # ---------- runner ----------
 FROM base AS runner
-RUN useradd -m nextjs
 USER nextjs
 WORKDIR /app
 ENV NODE_ENV=production PORT=3000
