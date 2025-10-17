@@ -1,0 +1,5 @@
+            - name: GitHub Action for flyctl
+  # You may pin to the exact commit or the version.
+  # uses: superfly/flyctl-actions@fc53c09e1bc3be6f54706524e3b82c4f462f77be
+  uses: superfly/flyctl-actions@1.5
+          
