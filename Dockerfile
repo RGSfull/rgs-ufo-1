@@ -6,9 +6,11 @@ WORKDIR /app
 
 # OpenSSL + certy + git + PNPM (globálně přes npm, žádný corepack)
 RUN apt-get update \
- && apt-get install -y --no-install-recommends openssl ca-certificates git \
+ && apt-get install -y --no-install-recommends openssl ca-certificates git build-essential libssl-dev \
  && rm -rf /var/lib/apt/lists/* \
- && npm i -g pnpm@10.8.2 \
+ # Use corepack to prepare/activate a pnpm version that exists for Node 20
+ && corepack enable \
+ && corepack prepare pnpm@10.18.3 --activate \
  && pnpm --version
 
 # ---------- deps ----------

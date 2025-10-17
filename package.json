@@ -13,8 +13,8 @@
   "prisma:migrate:deploy": "prisma migrate deploy",
   "prisma:push": "prisma db push",
   "rebuild": "rimraf node_modules .next && pnpm install && pnpm prisma:generate"
-}
-   "dependencies": {
+},
+  "dependencies": {
     "@headlessui/react": "^2.2.9",
     "@node-rs/argon2": "^2.0.2",
     "@prisma/client": "5.22.0",
